@@ -44,3 +44,21 @@ const { statSync } = await import('node:fs')
 for (const t of targets) {
   console.log(`  ${t.out.padEnd(22)} ${(statSync(t.out).size / 1024).toFixed(1)} KB`)
 }
+
+/**
+ * macOS notch companion: a universal (arm64 + x86_64) Swift binary copied into
+ * `notch/`. Built only on a Mac; elsewhere the package ships without it and
+ * `dwell notch` says it is macOS only.
+ */
+if (process.platform === 'darwin') {
+  const { execFileSync } = await import('node:child_process')
+  const { mkdirSync, copyFileSync, existsSync } = await import('node:fs')
+  const app = new URL('../../apps/notch/', import.meta.url).pathname
+  if (existsSync(app)) {
+    execFileSync('swift', ['build', '-c', 'release', '--arch', 'arm64', '--arch', 'x86_64'], { cwd: app, stdio: 'inherit' })
+    mkdirSync('notch', { recursive: true })
+    copyFileSync(app + '.build/apple/Products/Release/DwellNotch', 'notch/DwellNotch')
+    chmodSync('notch/DwellNotch', 0o755)
+    console.log(`  ${'notch/DwellNotch'.padEnd(22)} ${(statSync('notch/DwellNotch').size / 1024).toFixed(1)} KB`)
+  }
+}

@@ -19,6 +19,7 @@ import { cmdBalance } from './balance.js'
 import { cmdProfile } from './profile.js'
 import { loadCredentials, shortAddress } from '../credentials.js'
 import { VERSION } from '../version.js'
+import { cmdNotch, removeNotch, notchInstalled } from './notch.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -175,6 +176,10 @@ async function cmdInit(argv: string[]): Promise<void> {
   out()
   info(`Open a new Claude Code session. ${dim('It will show up on the bottom line while you wait.')}`)
   out()
+  if (process.platform === 'darwin' && !notchInstalled()) {
+    out(`  ${orange('New on macOS')}  a fish in your notch shows what Claude is doing: ${bold('dwell notch on')}`)
+    out()
+  }
 }
 
 async function cmdDoctor(argv: readonly string[] = []): Promise<void> {
@@ -322,6 +327,8 @@ async function cmdUninstall(): Promise<void> {
     if (!revoked) warn('could not reach the server — the token stays valid there until it is revoked')
   }
 
+  if (process.platform === 'darwin' && removeNotch()) ok('notch companion removed')
+
   const r = uninstall()
   if (r.removed.length === 0) warn('couldn\'t find any of our own settings in settings.json')
   for (const f of r.removed) ok(`${f} removed`)
@@ -429,6 +436,7 @@ function cmdHelp(): void {
     ['dwell restart', 'restart the daemon'],
     ['dwell pause', 'pause ads temporarily'],
     ['dwell resume', 'resume'],
+    ['dwell notch on|off', 'macOS: a fish in the notch shows what Claude is doing'],
     ['dwell uninstall', 'remove — we clean up our own footprint'],
     ['dwell version', 'print the version'],
   ])
@@ -453,6 +461,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     case 'restart': return cmdRestart()
     case 'pause': return cmdPause(true)
     case 'resume': return cmdPause(false)
+    case 'notch': return cmdNotch(rest, PKG_ROOT)
     // Daemon'i yeniden baslatma yetenegi ICERI VERILIYOR: kimlik degisince
     // daemon'in onu almasi sart, yoksa kazanc eski cuzdana yazilir.
     // Calismiyorsa `null` — o zaman baslatacak bir sey yok.

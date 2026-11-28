@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "notch",
     "README.md"
   ],
   "engines": {
