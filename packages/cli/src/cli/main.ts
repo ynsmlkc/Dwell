@@ -19,7 +19,7 @@ import { cmdBalance } from './balance.js'
 import { cmdProfile } from './profile.js'
 import { loadCredentials, shortAddress } from '../credentials.js'
 import { VERSION } from '../version.js'
-import { cmdNotch, removeNotch, notchInstalled } from './notch.js'
+import { cmdNotch, removeNotch, notchInstalled, refreshNotch } from './notch.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -176,6 +176,7 @@ async function cmdInit(argv: string[]): Promise<void> {
   out()
   info(`Open a new Claude Code session. ${dim('It will show up on the bottom line while you wait.')}`)
   out()
+  refreshNotch(PKG_ROOT)
   if (process.platform === 'darwin' && !notchInstalled()) {
     out(`  ${orange('New on macOS')}  a fish in your notch shows what Claude is doing: ${bold('dwell notch on')}`)
     out()

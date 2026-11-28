@@ -7,7 +7,8 @@
  * the agent and stops the app.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { DWELL_HOME } from '../ipc.js'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -18,6 +19,28 @@ const plistPath = (): string => join(homedir(), 'Library', 'LaunchAgents', `${NO
 const domain = (): string => `gui/${userInfo().uid}`
 
 export const notchBinary = (pkgRoot: string): string => join(pkgRoot, 'notch', 'DwellNotch')
+/** Where the app actually runs from: npm strips the executable bit from package files. */
+const installedBinary = (): string => join(DWELL_HOME, 'notch', 'DwellNotch')
+
+/** Copies the packaged app next to the daemon's data and makes it executable. */
+function installBinary(pkgRoot: string): string {
+  const dest = installedBinary()
+  mkdirSync(join(DWELL_HOME, 'notch'), { recursive: true })
+  rmSync(dest, { force: true })
+  copyFileSync(notchBinary(pkgRoot), dest)
+  chmodSync(dest, 0o755)
+  // npm does not quarantine what it extracts, but a copied tarball might be.
+  spawnSync('xattr', ['-d', 'com.apple.quarantine', dest])
+  return dest
+}
+
+/** After an upgrade: if the companion is on, run the new app version. */
+export function refreshNotch(pkgRoot: string): void {
+  if (process.platform !== 'darwin' || !notchInstalled() || !existsSync(notchBinary(pkgRoot))) return
+  stopAgent()
+  writeFileSync(plistPath(), plist(installBinary(pkgRoot)))
+  launchctl('bootstrap', domain(), plistPath())
+}
 
 const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -57,6 +80,7 @@ export function removeNotch(): boolean {
   const had = notchInstalled()
   stopAgent()
   rmSync(plistPath(), { force: true })
+  rmSync(join(DWELL_HOME, 'notch'), { recursive: true, force: true })
   return had
 }
 
@@ -71,11 +95,10 @@ export async function cmdNotch(argv: readonly string[], pkgRoot: string): Promis
     if (!existsSync(binary)) {
       fail('DWL-1302', 'The notch app is missing from this install', 'Reinstall:  npm i -g dwellsh@latest')
     }
-    // npm does not quarantine what it extracts, but a copied tarball might be.
-    spawnSync('xattr', ['-d', 'com.apple.quarantine', binary])
     stopAgent()
+    const runnable = installBinary(pkgRoot)
     mkdirSync(join(homedir(), 'Library', 'LaunchAgents'), { recursive: true })
-    writeFileSync(plistPath(), plist(binary))
+    writeFileSync(plistPath(), plist(runnable))
     const r = launchctl('bootstrap', domain(), plistPath())
     if (r.status !== 0) {
       fail('DWL-1303', 'macOS did not start the notch app', (r.stderr || r.stdout).trim() || `launchctl exit ${r.status}`)
