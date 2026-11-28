@@ -6,7 +6,7 @@
  * havuzu disaridan veriliyor.
  */
 
-import { renderAdLine, systemClock, cryptoIdGenerator, FALLBACK_CONFIG } from '@dwell/protocol'
+import { renderAdLine, systemClock, cryptoIdGenerator, FALLBACK_CONFIG, DISCLOSURE_GLYPH } from '@dwell/protocol'
 import type { AdPayload, RemoteConfig, Clock } from '@dwell/protocol'
 import { TurnMachine, type CompletedImpression } from './turns.js'
 import { startSocketServer, type SocketServer } from './server.js'
@@ -211,6 +211,23 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         }
         opts.onLog?.(req.on ? 'paused' : 'resumed')
         return { t: 'ok' }
+      }
+
+      case 'peek': {
+        // Bkz. `ipc.ts`: burada makineye HICBIR olay verilmez ve `drain()`
+        // cagrilmaz. Yalnizca son `tick`'in sectigi reklama bakilir; rotasyon
+        // status line'in tick'leriyle ilerler, centik onu oldugu gibi izler.
+        const ad = machine.currentAd
+        const visible = ad !== null && !paused && currentConfig.renderEnabled && currentConfig.surfaces.statusline
+        if (!visible) return { t: 'peek', phase: machine.phase, ad: null }
+        try {
+          const plain = renderAdLine(ad.creative, 200, 'plain').plain
+          const line = plain.startsWith(DISCLOSURE_GLYPH + ' ') ? plain.slice(DISCLOSURE_GLYPH.length + 1) : plain
+          return { t: 'peek', phase: machine.phase, ad: { campaignId: ad.campaignId, brand: ad.creative.brand, line } }
+        } catch {
+          // Kirli kreatif: status line'da da basilmiyor, centikte de basilmaz.
+          return { t: 'peek', phase: machine.phase, ad: null }
+        }
       }
 
       case 'health':

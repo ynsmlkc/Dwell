@@ -109,6 +109,14 @@ export type Request =
   | { readonly t: 'health' }
   /** Reklami gecici durdur/devam ettir — `dwell pause` / `dwell resume`. */
   | { readonly t: 'pause'; readonly on: boolean }
+  /**
+   * Su an status line'da SAYILAN reklama bakar — macOS centik uygulamasi icin.
+   *
+   * SALT OKUNUR: gosterim saymaz, zamani ilerletmez, siradaki reklami
+   * tuketmez. `tick` bunlarin ucunu de yapar; centik onu ASLA gondermemeli,
+   * yoksa ayni tur iki kez sayilir ve status line'in rotasyonu bozulur.
+   */
+  | { readonly t: 'peek' }
 
 export type HookEvent =
   | 'UserPromptSubmit'   // tur acar
@@ -125,6 +133,13 @@ export type Response =
   | { readonly t: 'render'; readonly line: string; readonly phase: string; readonly reason: string | null }
   | { readonly t: 'ok' }
   | { readonly t: 'health'; readonly info: HealthInfo }
+  /**
+   * `ad` null ise gosterilecek bir sey yok. `line` temizlenmis duz metin
+   * (`marka — metin`): kontrol karakteri ve ANSI icermez, ifsa glifi YOK —
+   * centik reklami kendi "AD" etiketiyle isaretler.
+   */
+  | { readonly t: 'peek'; readonly phase: string
+      readonly ad: { readonly campaignId: string; readonly brand: string; readonly line: string } | null }
   | { readonly t: 'error'; readonly code: string }
 
 export interface HealthInfo {
