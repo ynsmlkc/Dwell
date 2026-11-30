@@ -44,7 +44,7 @@
   <section class="hero">
     <div class="hero-row">
       <div>
-        <p class="kicker"><span class="star">✶</span><span id="eyebrow">Terminal-native ad marketplace</span></p>
+        <p class="kicker"><span class="star">✶</span><span id="eyebrow">Terminal-native ad marketplace</span><a class="new-tag" href="#notch"><b>new</b> macOS notch →</a></p>
         <h1 class="display">One sponsored line while your agent thinks. <span class="soft">Paid in USDC, on Stellar.</span></h1>
       </div>
       <div class="hero-side">
@@ -150,6 +150,42 @@ as a publisher · expires in 5 min</span></div>
           </div>
         </div>
       </article>
+    </div>
+  </section>
+
+  <!-- ── centik (macOS) ──
+       Reklam yok: centik yalnizca durumu gosterir. Balik canvas'ta, uygulamadaki
+       piksel cizimle ayni. Durum hap'lari kendiliginden doner, tiklayinca durur. -->
+  <section class="block" id="notch">
+    <div class="block-head">
+      <h2 class="h2">On a Mac? Glance up. <span class="soft">The notch tells you where Claude is.</span></h2>
+      <p class="p">An anglerfish lives around your MacBook notch. You stop watching the terminal: its moves tell you when Claude needs you and when it is done.</p>
+    </div>
+
+    <div class="stage notch-stage reveal">
+      <div class="stage-copy notch-copy">
+        <p class="h3">Swims while Claude works. <span class="soft">Hops when it needs you. Jumps when it is done.</span></p>
+        <button class="cmd" id="copy-notch" aria-label="Copy notch command">
+          <span class="dollar">$</span><span class="txt">dwell notch on</span><span class="tag">copy</span>
+        </button>
+        <p class="fine">macOS 13+ · starts at login<br><span>No ads in the notch. It counts nothing.</span><br>Remove: dwell notch off</p>
+      </div>
+
+      <div class="mac" id="mac">
+        <div class="menubar" aria-hidden="true"></div>
+        <canvas id="notch-canvas" aria-hidden="true"></canvas>
+        <div class="mac-body">
+          <div class="mac-caption" aria-live="polite">
+            <div class="state" id="notch-state">Claude is working. <span class="soft">The fish swims.</span></div>
+            <div class="why" id="notch-why">no need to look at the terminal</div>
+          </div>
+        </div>
+        <div class="states" role="group" aria-label="Notch states">
+          <button type="button" data-s="working" aria-pressed="true"><i></i>working</button>
+          <button type="button" data-s="approval" aria-pressed="false"><i></i>needs you</button>
+          <button type="button" data-s="done" aria-pressed="false"><i></i>done</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -695,6 +731,148 @@ as a publisher · expires in 5 min</span></div>
   // geri kalani etkilenmez.
   loadCountries().catch(() => {});
   loadRows().catch(() => show(el.empty, true));
+</script>
+
+<script type="module">
+  /* Centik sahnesi. Sprite ve hareketler apps/notch/Sources/DwellNotch ile ayni. */
+  import { copyButton, $ } from '/app.js';
+  copyButton($('#copy-notch'), () => 'dwell notch on');
+
+  const PAL = { r: '#687cbe', b: '#26305c', d: '#181e3e', f: '#40508c', e: '#ecf6ff', k: '#0a0c16', t: '#f4f0e2' };
+  const A = ['..........rrrrrr...........', '.......rrrbbbbbbrrr........', '.....rrbbbbbbbbbbbbrr......',
+    '....rbbbbbbbbbbbbbbbbr.....', '...rbbbbbbbbbbbbbbeeebr....', 'r.rbbbbbbbbbbbbbbbekeebr...',
+    'rrrbbbbbbbbbbbbbbbeeebbbr..', 'rfrbbbbbbbbbbbbbbbbbbbrrrr.', 'rffbbbbbbbbbbbbbbbbbbrt.t.t',
+    'rffbbbbbbbbbbbbbbbbbbr.....', 'rffdbbbbbbbbbbbbbbbbbr..t.t', 'rfrdbbbbbbbbbbbbbbbbbbrt.t.',
+    'rrrddbbbbbbbbbbbbbbbbbbrrrr', 'r.rdddbbbbbbbbbbbbbbbbbbbr.', '....rrddddddffbbbbbbbbbrr..',
+    '......rrrrrrfffrrrrrrrr....', '............rr.............'];
+  const B = A.map((row, y) => {
+    const tail = { 5: '..', 6: '.r', 7: 'fr', 8: 'ff', 9: 'ff', 10: 'ff', 11: 'fr', 12: '.r', 13: '..' }[y];
+    return tail ? tail + row.slice(2) : row;
+  });
+  const STALK = [[13,-1],[13,-2],[14,-3],[15,-4],[16,-5],[17,-5],[18,-5],[19,-5],[20,-4],[21,-3],[22,-2]];
+  const COPY = {
+    working:  ['Claude is working.', 'The fish swims.', 'no need to watch the terminal'],
+    approval: ['Claude needs you.', 'It hops and blinks.', 'a permission prompt is waiting'],
+    done:     ['Done.', 'It jumps for joy.', 'your turn: the answer is ready'],
+  };
+
+  const cv = $('#notch-canvas'), ctx = cv.getContext('2d');
+  const btns = [...document.querySelectorAll('.states button')];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let state = 'working', since = performance.now(), auto = true, views = 41;
+
+  function set(s, byUser) {
+    if (byUser) auto = false;
+    if (s === 'done' && state !== 'done') views++;
+    state = s; since = performance.now();
+    btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === s)));
+    const [a, soft, why] = COPY[s];
+    $('#notch-state').innerHTML = `${a} <span class="soft">${soft}</span>`;
+    $('#notch-why').textContent = why;
+  }
+  btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.s, true)));
+  const ORDER = ['working', 'approval', 'working', 'done'], DUR = [4200, 3200, 1800, 3000];
+  let step = 0;
+  (function cycle() {
+    setTimeout(() => { if (!auto) return; step = (step + 1) % ORDER.length; set(ORDER[step]); cycle(); }, DUR[step]);
+  })();
+
+  function size() {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return r;
+  }
+  let box = size();
+  addEventListener('resize', () => { box = size(); });
+
+  let w = 0, vel = 0, last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const t = now / 1000, s = (now - since) / 1000;
+    const W = box.width, H = box.height;
+    // olcek: canvas genisligine gore; centik ~%34, kanatlar ~%22
+    const k = Math.min(1, W / 760);
+    const nw = 250 * k, nh = 56 * k, wing = 170 * k, p = Math.max(2, Math.round(3 * k));
+    const target = nw + 2 * wing;
+    if (!w) w = still ? target : nw;
+    vel += (170 * (target - w) - 19 * vel) * dt; w += vel * dt;
+    const top = 11, cx = W / 2, x0 = cx - w / 2, ww = (w - nw) / 2;
+
+    ctx.clearRect(0, 0, W, H);
+    // centik + kanatlar: tek siyah hap
+    ctx.fillStyle = '#000';
+    const r = Math.min(nh * 0.42, 22);
+    ctx.beginPath();
+    ctx.moveTo(x0, top); ctx.lineTo(x0 + w, top);
+    ctx.lineTo(x0 + w, top + nh - r); ctx.quadraticCurveTo(x0 + w, top + nh, x0 + w - r, top + nh);
+    ctx.lineTo(x0 + r, top + nh); ctx.quadraticCurveTo(x0, top + nh, x0, top + nh - r);
+    ctx.closePath(); ctx.fill();
+    // kamera
+    ctx.fillStyle = '#0d0f18'; ctx.beginPath(); ctx.arc(cx, top + nh * 0.42, 3.2 * k + 1, 0, 7); ctx.fill();
+
+    if (ww > 30) {
+      const fw = 27 * p, fh = 17 * p;
+      const left = x0 + 14 * k, right = x0 + ww - 8 * k - fw;
+      let fx, fy = top + (nh - fh) / 2 + 6 * k, face = true, tail = 0.32;
+      let lamp = '#fff4aa';
+      if (state === 'approval') {
+        fx = right; fy -= Math.abs(Math.sin(s * 6)) * 4 * k; tail = 0.12;
+        lamp = Math.floor(s * 4) % 2 ? '#7a4a20' : '#ffaa50';
+      } else if (state === 'done') {
+        fx = left + (right - left) * 0.5;
+        if (s < 0.9) fy -= Math.sin(s / 0.9 * Math.PI) * 6 * k;
+        face = Math.floor(s / 0.45) % 2 === 0; tail = 0.2;
+      } else {
+        const ph = s * 0.9 + 1.2;
+        fx = left + (right - left) * (0.5 - 0.5 * Math.cos(ph));
+        face = Math.sin(ph) >= 0; fy += Math.sin(s * 3.2) * 1.5 * k;
+      }
+      fx = Math.round(fx); fy = Math.round(fy);
+      const mx = (c) => face ? c : 26 - c;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, top, w, nh); ctx.clip();
+      const lx = fx + (mx(23) + 0.5) * p, ly = fy + 0.5 * p;
+      const fl = 0.88 + 0.12 * Math.sin(t * 11) * Math.sin(t * 3.1);
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, 22 * p);
+      g.addColorStop(0, lamp + 'aa'); g.addColorStop(0.35, lamp + '33'); g.addColorStop(1, lamp + '00');
+      ctx.globalAlpha = fl; ctx.fillStyle = g; ctx.fillRect(lx - 22 * p, ly - 22 * p, 44 * p, 44 * p); ctx.globalAlpha = 1;
+      ctx.fillStyle = '#5868a8';
+      for (const [sx, sy] of STALK) ctx.fillRect(fx + mx(sx) * p, fy + sy * p, p, p);
+      const rows = Math.floor(t / tail) % 2 ? B : A;
+      rows.forEach((row, y) => { for (let c = 0; c < row.length; c++) {
+        const col = PAL[row[c]]; if (!col) continue;
+        ctx.fillStyle = col; ctx.fillRect(fx + mx(c) * p, fy + y * p, p, p);
+      } });
+      ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(lx, ly, 2 * p, 0, 7); ctx.fill();
+      if (state !== 'approval') {
+        const n = state === 'done' ? 6 : 3, mouth = [face ? fx + fw : fx, fy + 9 * p];
+        for (let i = 0; i < n; i++) {
+          const ph = (t * (n === 6 ? 1.4 : 0.8) + i / n) % 1;
+          const bx = mouth[0] + (face ? 1 : -1) * (2 + ph * 4) * p + Math.sin(ph * 9 + i) * 3 + (n === 6 ? (i - 3) * 3 * p : 0);
+          const by = mouth[1] - ph * 14 * p;
+          ctx.strokeStyle = (n === 6 ? 'rgba(120,230,200,' : 'rgba(150,170,220,') + (0.7 * (1 - ph)) + ')';
+          ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(bx, by, (n === 6 ? 1.6 : 1.1) * p, 0, 7); ctx.stroke();
+        }
+      }
+      ctx.restore();
+      // sag kanat: bugunku sayi
+      ctx.globalAlpha = Math.min(1, Math.max(0, (ww - 60 * k) / (wing - 60 * k)));
+      ctx.font = `${Math.round(14 * Math.max(0.8, k))}px "Geist Mono", ui-monospace, monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = state === 'done' ? '#78e6c8' : '#96aadc';
+      ctx.fillText(state === 'done' ? `+1 · ${views} today` : `${views} today`, cx + nw / 2 + ww / 2, top + nh / 2);
+      ctx.globalAlpha = 1;
+    }
+    if (!still && running) requestAnimationFrame(frame);
+  }
+  // Ekranda degilken cizme.
+  let running = false;
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+    if (e.isIntersecting && still) requestAnimationFrame(frame);
+    if (!e.isIntersecting) running = false;
+  }).observe($('#mac'));
 </script>
 </body>
 </html>
